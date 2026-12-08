@@ -98,6 +98,9 @@ const distro = windows ? "Windows" : termux ? "Termux on Android" : (osRelease ?
 const device = termux ? "phone" : windows ? "PC" : "machine";
 // Linux-likes are distros; Windows, macOS, and the BSDs are platforms.
 const other = osRelease || termux ? "distro" : "platform";
+// OpenBSD ships doas in base and sudo as a port.
+const openbsd = distro?.startsWith("OpenBSD") ?? false;
+const doas = openbsd && succeeds("doas", ["-n", "true"]);
 // Passwordless sudo off Termux; working root on Termux, which elevates with `su -c`.
 const sudo = !windows && !termux && succeeds("sudo", ["-n", "true"]);
 const root = termux && succeeds("su", ["-c", "true"]);
@@ -126,18 +129,27 @@ export default function (pi: ExtensionAPI) {
       guidelines.push(
         `Edit the registry with PowerShell commands rather than the Registry Editor, which some systems disable.`,
       );
-    }
 
-    if (await gsudo) {
-      guidelines.push(`Use "gsudo" for privilege elevation.`);
+      if (await gsudo) {
+        guidelines.push(`Use "gsudo" for privilege elevation.`);
+      }
+
+      return;
     }
 
     if (await root) {
       guidelines.push(`This ${device} is rooted: use "su -c '<command>'" for privilege elevation.`);
+      return;
+    }
+
+    if (await doas) {
+      guidelines.push(`"doas" is passwordless: use it directly for privilege elevation.`);
+      return;
     }
 
     if (await sudo) {
       guidelines.push(`"sudo" is passwordless: use it directly for privilege elevation.`);
+      return;
     }
   });
 }
