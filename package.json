@@ -1,0 +1,22 @@
+{
+  "name": "pi-awareness",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Tells the agent its distribution, privilege elevation, tmux session, and scratchpad directory",
+  "keywords": [
+    "pi-package"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/realshw/pi-awareness.git"
+  },
+  "homepage": "https://github.com/realshw/pi-awareness#readme",
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
+  }
+}
