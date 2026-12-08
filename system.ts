@@ -45,6 +45,11 @@ function detectDistro(): string | undefined {
   return undefined;
 }
 
+/** True on native Windows; WSL reports linux and is handled as Linux. */
+function isWindows(): boolean {
+  return process.platform === "win32";
+}
+
 /** True inside Termux, which has no /etc/os-release and no fixed root setup. */
 function isTermux(): boolean {
   const env = process.env;
@@ -56,13 +61,17 @@ function isTermux(): boolean {
 }
 
 // Detected once per process: none of the answers change while Pi runs.
-const termux = isTermux();
-const distro = termux ? "Termux on Android" : detectDistro();
-// Termux runs on a phone; everything else is a machine.
-const device = termux ? "phone" : "machine";
+const windows = isWindows();
+const termux = !windows && isTermux();
+const distro = windows ? "Windows" : termux ? "Termux on Android" : detectDistro();
+// Termux runs on a phone, Windows on a PC, everything else on a machine.
+const device = termux ? "phone" : windows ? "PC" : "machine";
+// "Another distro" only makes sense on Linux; Windows is a platform.
+const other = windows ? "platform" : "distro";
 // Passwordless sudo off Termux; working root on Termux, which elevates with `su -c`.
-const sudo = !termux && succeeds("sudo", ["-n", "true"]);
+const sudo = !windows && !termux && succeeds("sudo", ["-n", "true"]);
 const root = termux && succeeds("su", ["-c", "true"]);
+const gsudo = windows && succeeds("gsudo", ["--version"]);
 
 export default function (pi: ExtensionAPI) {
   pi.on("session_start", () => {
@@ -78,8 +87,18 @@ export default function (pi: ExtensionAPI) {
     const guidelines = event.systemPromptOptions.promptGuidelines;
 
     guidelines.push(
-      `This ${device} runs ${distro}: use its package manager and filesystem layout rather than another distro's.`,
+      `This ${device} runs ${distro}: use its package manager and filesystem layout rather than another ${other}'s.`,
     );
+
+    if (windows) {
+      guidelines.push(
+        `Edit the registry with PowerShell commands rather than the Registry Editor, which some systems disable.`,
+      );
+    }
+
+    if (await gsudo) {
+      guidelines.push(`Use "gsudo" for privilege elevation.`);
+    }
 
     if (await root) {
       guidelines.push(`This ${device} is rooted: use "su -c '<command>'" for privilege elevation.`);

@@ -19,6 +19,11 @@ const DEFAULT_SCRIPT = 'exec tmux new-session -d -s "$PI_TMUX_SESSION"\n';
 
 const exec = promisify(execFile);
 
+/** True on native Windows, where tmux is not available; WSL reports linux. */
+function isWindows(): boolean {
+  return process.platform === "win32";
+}
+
 /** Configured session name, or undefined with a warning when it is missing. */
 function sessionName(pi: ExtensionAPI, ctx: ExtensionContext): string | undefined {
   const value = awarenessSetting(pi, SETTING);
@@ -58,6 +63,11 @@ async function sessionExists(session: string): Promise<boolean> {
 
 /** Session name once it exists or was created; warns when neither is possible. */
 async function ensureSession(pi: ExtensionAPI, ctx: ExtensionContext): Promise<string | undefined> {
+  if (isWindows()) {
+    warn(ctx, "Skipping tmux: it is not available on Windows.");
+    return undefined;
+  }
+
   const session = sessionName(pi, ctx);
   if (!session) return undefined;
   if (!ensureScript(ctx)) return undefined;
