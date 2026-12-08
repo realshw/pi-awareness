@@ -1,10 +1,8 @@
-import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { promisify } from "node:util";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
-import { reason, registerAwareness, warn } from "./shared.ts";
+import { exec, isWindows, reason, registerAwareness, succeeds, warn } from "./shared.ts";
 
 /** Settings key inside the `awareness` group; null or false turns the part off. */
 const SETTING = "tmux";
@@ -15,43 +13,6 @@ const SESSION = "cowork";
 /** Script that creates the session; its name arrives as PI_TMUX_SESSION. */
 const SCRIPT = join(getAgentDir(), "scripts", "new-tmux-session.sh");
 
-const exec = promisify(execFile);
-
-/** True on native Windows, where tmux is not available; WSL reports linux. */
-function isWindows(): boolean {
-  return process.platform === "win32";
-}
-
-/** True when tmux answers on PATH. */
-async function tmuxAvailable(): Promise<boolean> {
-  try {
-    await exec("tmux", ["-V"], { timeout: 5000 });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** True when bash answers on PATH, which the session script runs under. */
-async function bashAvailable(): Promise<boolean> {
-  try {
-    await exec("bash", ["-V"], { timeout: 5000 });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** True when tmux reports the session. */
-async function sessionExists(): Promise<boolean> {
-  try {
-    await exec("tmux", ["has-session", "-t", SESSION], { timeout: 5000 });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** False with a warning once the session is neither found nor creatable. */
 async function ensureSession(ctx: ExtensionContext): Promise<boolean> {
   if (isWindows()) {
@@ -59,15 +20,15 @@ async function ensureSession(ctx: ExtensionContext): Promise<boolean> {
     return false;
   }
 
-  if (!(await tmuxAvailable())) {
+  if (!(await succeeds("tmux", ["-V"]))) {
     warn(ctx, "Skipping tmux: no tmux on PATH.");
     return false;
   }
 
-  if (await sessionExists()) return true;
+  if (await succeeds("tmux", ["has-session", "-t", SESSION])) return true;
 
   const script = existsSync(SCRIPT);
-  if (script && !(await bashAvailable())) {
+  if (script && !(await succeeds("bash", ["--version"]))) {
     warn(ctx, `Cannot run ${SCRIPT}: no bash on PATH.`);
     return false;
   }
@@ -84,7 +45,7 @@ async function ensureSession(ctx: ExtensionContext): Promise<boolean> {
     return false;
   }
 
-  if (await sessionExists()) return true;
+  if (await succeeds("tmux", ["has-session", "-t", SESSION])) return true;
 
   warn(ctx, `The script did not create tmux session "${SESSION}".`);
   return false;
@@ -93,6 +54,8 @@ async function ensureSession(ctx: ExtensionContext): Promise<boolean> {
 export function registerAwarenessTmux(pi: ExtensionAPI) {
   registerAwareness(pi, {
     key: SETTING,
+    // The session only matters to a run that can execute shell commands.
+    tools: ["bash"],
     async prepare(ctx) {
       if (!(await ensureSession(ctx))) return undefined;
 

@@ -1,6 +1,34 @@
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+  NormalizedBuildSystemPromptOptions,
+} from "@earendil-works/pi-coding-agent";
 
-/** Value of `awareness.<key>`, or undefined when the group is absent. */
+/** execFile with a promise, for detection commands that must not block the event loop. */
+export const exec = promisify(execFile);
+
+/** True on native Windows; WSL reports linux and is handled as Linux. */
+export function isWindows(): boolean {
+  return process.platform === "win32";
+}
+
+/** True when the command exits successfully within the timeout. */
+export async function succeeds(file: string, args: string[]): Promise<boolean> {
+  try {
+    await exec(file, args, { timeout: 5000 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Value of `awareness.<key>`, or undefined when the group is absent. Reads the merged settings, so
+ * a project-scope `awareness` group overrides the global one and a trusted repository can change
+ * what the agent is told about its machine.
+ */
 export function awarenessSetting(pi: ExtensionAPI, key: string): unknown {
   const group = (pi.getSettings() as Record<string, unknown>).awareness;
   return typeof group === "object" && group !== null ? (group as Record<string, unknown>)[key] : undefined;
@@ -28,15 +56,27 @@ export type Awareness = {
   /** Settings key inside the `awareness` group. */
   key: string;
   /**
-   * Detect the setting once per session and return its guidelines, or undefined
-   * when it is unavailable. Warn through `ctx` and return undefined to fail soft.
+   * Tools that make the guidelines worth stating. They are added only while at least one of them is
+   * declared and visible, since shell and file advice is noise in a run that cannot use either.
+   * Omit to add them always.
+   */
+  tools?: readonly string[];
+  /**
+   * Detect the setting once per process and return its guidelines, or undefined when it is
+   * unavailable. Warn through `ctx` and return undefined to fail soft.
    */
   prepare(ctx: ExtensionContext, setting: string): string[] | undefined | Promise<string[] | undefined>;
 };
 
+/** True when the guidelines belong in a run whose system prompt declares these tools. */
+function applies(tools: readonly string[] | undefined, options: NormalizedBuildSystemPromptOptions): boolean {
+  if (!tools) return true;
+  return tools.some((tool) => options.selectedTools.includes(tool) && !options.hiddenTools.includes(tool));
+}
+
 /**
- * Detects one setting per session and adds its guidelines to every system prompt
- * of that session. `awareness.<key>: null` silences both detection and prompts.
+ * Detects one setting per process and adds its guidelines to every system prompt built afterwards.
+ * `awareness.<key>: null` silences both detection and prompts.
  */
 export function registerAwareness(pi: ExtensionAPI, awareness: Awareness) {
   const setting = `awareness.${awareness.key}`;
@@ -58,13 +98,19 @@ export function registerAwareness(pi: ExtensionAPI, awareness: Awareness) {
     }
   };
 
-  pi.on("session_start", (_event, ctx) => start(ctx));
+  // Detection runs once for this loaded instance: one host, one set of answers for the sessions it
+  // sees. `/reload` re-imports the module, so a new instance detects again.
+  pi.on("session_start", (_event, ctx) => {
+    if (!started) start(ctx);
+  });
 
   pi.on("before_agent_start", async (event, ctx) => {
     // Extensions loaded into a running session never see that session's start.
     if (!started) start(ctx);
 
     const guidelines = await ready;
-    if (guidelines) event.systemPromptOptions.promptGuidelines.push(...guidelines);
+    if (guidelines && applies(awareness.tools, event.systemPromptOptions)) {
+      event.systemPromptOptions.promptGuidelines.push(...guidelines);
+    }
   });
 }

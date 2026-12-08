@@ -14,6 +14,8 @@ export function isAbsolutePath(value: string): boolean {
 export function registerAwarenessScratchpad(pi: ExtensionAPI) {
   registerAwareness(pi, {
     key: SETTING,
+    // Only runs that can write files have a use for a scratch directory.
+    tools: ["write", "edit", "bash", "powershell"],
     prepare(ctx, setting) {
       const value = awarenessSetting(pi, SETTING);
 

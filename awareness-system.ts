@@ -1,15 +1,7 @@
-import { execFile, execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { promisify } from "node:util";
+import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { registerAwareness, warn } from "./shared.ts";
-
-const exec = promisify(execFile);
-
-/** True on native Windows; WSL reports linux and is handled as Linux. */
-function isWindows(): boolean {
-  return process.platform === "win32";
-}
+import { exec, isWindows, registerAwareness, succeeds, warn } from "./shared.ts";
 
 /** True inside Termux, which has no /etc/os-release and no fixed root setup. */
 function isTermux(): boolean {
@@ -21,20 +13,11 @@ function isTermux(): boolean {
   );
 }
 
-/** True when the command exits successfully within the timeout. */
-async function succeeds(file: string, args: string[]): Promise<boolean> {
+/** Trimmed stdout of a command, or undefined when it fails or prints nothing. */
+async function output(file: string, args: string[]): Promise<string | undefined> {
   try {
-    await exec(file, args, { timeout: 5000 });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** First line of a command's stdout, or undefined when it fails or prints nothing. */
-function output(file: string, args: string[]): string | undefined {
-  try {
-    return execFileSync(file, args, { encoding: "utf8" }).trim() || undefined;
+    const { stdout } = await exec(file, args, { timeout: 5000 });
+    return String(stdout).trim() || undefined;
   } catch {
     return undefined;
   }
@@ -57,39 +40,42 @@ export function parseOsRelease(text: string): string | undefined {
 }
 
 /** Distribution name from /etc/os-release, or undefined when it cannot be read. */
-function detectDistro(): string | undefined {
+async function detectDistro(): Promise<string | undefined> {
   try {
-    return parseOsRelease(readFileSync("/etc/os-release", "utf8"));
+    return parseOsRelease(await readFile("/etc/os-release", "utf8"));
   } catch {
     return undefined;
   }
 }
 
 /** Name and release from uname for systems without /etc/os-release: macOS and the BSDs. */
-function detectUname(): string | undefined {
-  const name = output("uname", ["-s"]);
+async function detectUname(): Promise<string | undefined> {
+  const name = await output("uname", ["-s"]);
   // Linux without os-release is a broken install, not a platform name.
   if (!name || name === "Linux") return undefined;
 
   // Darwin's kernel release is not the macOS version, so ask the OS instead.
   if (name === "Darwin") {
-    const macos = output("sw_vers", ["-productVersion"]);
+    const macos = await output("sw_vers", ["-productVersion"]);
     return macos ? `macOS ${macos}` : "macOS";
   }
 
-  const release = output("uname", ["-r"]);
+  const release = await output("uname", ["-r"]);
   return release ? `${name} ${release}` : name;
 }
 
 /** OS name, and whether it came from /etc/os-release rather than uname. */
-function detectOs(windows: boolean, termux: boolean): { name: string; fromOsRelease: boolean } | undefined {
+async function detectOs(
+  windows: boolean,
+  termux: boolean,
+): Promise<{ name: string; fromOsRelease: boolean } | undefined> {
   if (windows) return { name: "Windows", fromOsRelease: false };
   if (termux) return { name: "Termux on Android", fromOsRelease: false };
 
-  const osRelease = detectDistro();
+  const osRelease = await detectDistro();
   if (osRelease) return { name: osRelease, fromOsRelease: true };
 
-  const uname = detectUname();
+  const uname = await detectUname();
   return uname ? { name: uname, fromOsRelease: false } : undefined;
 }
 
@@ -107,6 +93,7 @@ async function elevation(os: string, windows: boolean, termux: boolean): Promise
     return undefined;
   }
 
+  // detectUname prefixes the release, so an OpenBSD name starts with the platform.
   if (os.startsWith("OpenBSD") && (await succeeds("doas", ["-n", "true"]))) {
     return `"doas" is passwordless: use it directly for privilege elevation.`;
   }
@@ -121,10 +108,12 @@ async function elevation(os: string, windows: boolean, termux: boolean): Promise
 export function registerAwarenessSystem(pi: ExtensionAPI) {
   registerAwareness(pi, {
     key: "system",
+    // Package managers and elevation only matter to a run that can execute commands.
+    tools: ["bash", "powershell"],
     async prepare(ctx, setting) {
       const windows = isWindows();
       const termux = !windows && isTermux();
-      const os = detectOs(windows, termux);
+      const os = await detectOs(windows, termux);
 
       if (!os) {
         warn(ctx, `Cannot detect the OS for ${setting}: no /etc/os-release and no usable uname.`);
