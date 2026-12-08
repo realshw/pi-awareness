@@ -1,22 +1,24 @@
 import { execFile, execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { promisify } from "node:util";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { silenced, warn } from "./shared.ts";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { registerAwareness, warn } from "./shared.ts";
 
 const exec = promisify(execFile);
 
-/** Settings key: `null` silences the extension. */
-const SETTING = "system";
+/** True on native Windows; WSL reports linux and is handled as Linux. */
+function isWindows(): boolean {
+  return process.platform === "win32";
+}
 
-/** Set once a detection failure has been reported in the current session. */
-let warned = false;
-
-/** Report a detection failure once per session. */
-function warnOnce(ctx: ExtensionContext, message: string) {
-  if (warned) return;
-  warned = true;
-  warn(ctx, message);
+/** True inside Termux, which has no /etc/os-release and no fixed root setup. */
+function isTermux(): boolean {
+  const env = process.env;
+  return (
+    Boolean(env.TERMUX_VERSION ?? env.TERMUX_APP_PID) ||
+    Boolean(env.PREFIX?.includes("com.termux")) ||
+    existsSync("/data/data/com.termux")
+  );
 }
 
 /** True when the command exits successfully within the timeout. */
@@ -38,29 +40,35 @@ function output(file: string, args: string[]): string | undefined {
   }
 }
 
+/** Name and version from os-release text, preferring its pretty name. */
+export function parseOsRelease(text: string): string | undefined {
+  const fields = new Map<string, string>();
+  for (const line of text.split("\n")) {
+    const match = /^([A-Z_]+)=(.*)$/.exec(line.trim());
+    if (match) fields.set(match[1], match[2].replace(/^["']|["']$/g, ""));
+  }
+
+  const pretty = fields.get("PRETTY_NAME");
+  if (pretty) return pretty;
+
+  const name = fields.get("NAME");
+  const version = fields.get("VERSION_ID");
+  return name ? (version ? `${name} ${version}` : name) : undefined;
+}
+
 /** Distribution name from /etc/os-release, or undefined when it cannot be read. */
 function detectDistro(): string | undefined {
   try {
-    const fields = new Map<string, string>();
-    for (const line of readFileSync("/etc/os-release", "utf8").split("\n")) {
-      const match = /^([A-Z_]+)=(.*)$/.exec(line.trim());
-      if (match) fields.set(match[1], match[2].replace(/^["']|["']$/g, ""));
-    }
-
-    const pretty = fields.get("PRETTY_NAME");
-    if (pretty) return pretty;
-
-    const name = fields.get("NAME");
-    const version = fields.get("VERSION_ID");
-    if (name) return version ? `${name} ${version}` : name;
-  } catch {}
-  return undefined;
+    return parseOsRelease(readFileSync("/etc/os-release", "utf8"));
+  } catch {
+    return undefined;
+  }
 }
 
 /** Name and release from uname for systems without /etc/os-release: macOS and the BSDs. */
 function detectUname(): string | undefined {
   const name = output("uname", ["-s"]);
-  // Linux without os-release is a broken install: keep warning there.
+  // Linux without os-release is a broken install, not a platform name.
   if (!name || name === "Linux") return undefined;
 
   // Darwin's kernel release is not the macOS version, so ask the OS instead.
@@ -73,83 +81,75 @@ function detectUname(): string | undefined {
   return release ? `${name} ${release}` : name;
 }
 
-/** True on native Windows; WSL reports linux and is handled as Linux. */
-function isWindows(): boolean {
-  return process.platform === "win32";
+/** OS name, and whether it came from /etc/os-release rather than uname. */
+function detectOs(windows: boolean, termux: boolean): { name: string; fromOsRelease: boolean } | undefined {
+  if (windows) return { name: "Windows", fromOsRelease: false };
+  if (termux) return { name: "Termux on Android", fromOsRelease: false };
+
+  const osRelease = detectDistro();
+  if (osRelease) return { name: osRelease, fromOsRelease: true };
+
+  const uname = detectUname();
+  return uname ? { name: uname, fromOsRelease: false } : undefined;
 }
 
-/** True inside Termux, which has no /etc/os-release and no fixed root setup. */
-function isTermux(): boolean {
-  const env = process.env;
-  return (
-    Boolean(env.TERMUX_VERSION ?? env.TERMUX_APP_PID) ||
-    Boolean(env.PREFIX?.includes("com.termux")) ||
-    existsSync("/data/data/com.termux")
-  );
-}
+/** Guideline naming the elevation command this machine offers, if any. */
+async function elevation(os: string, windows: boolean, termux: boolean): Promise<string | undefined> {
+  if (windows) {
+    return (await succeeds("gsudo", ["--version"])) ? `Use "gsudo" for privilege elevation.` : undefined;
+  }
 
-// Detected once per process: none of the answers change while Pi runs.
-const windows = isWindows();
-const termux = !windows && isTermux();
-// os-release only exists on Linux-likes, so it also tells us whether "distro" fits.
-const osRelease = windows || termux ? undefined : detectDistro();
-const distro = windows ? "Windows" : termux ? "Termux on Android" : (osRelease ?? detectUname());
-// Termux runs on a phone, Windows on a PC, everything else on a machine.
-const device = termux ? "phone" : windows ? "PC" : "machine";
-// Linux-likes are distros; Windows, macOS, and the BSDs are platforms.
-const other = osRelease || termux ? "distro" : "platform";
-// OpenBSD ships doas in base and sudo as a port.
-const openbsd = distro?.startsWith("OpenBSD") ?? false;
-const doas = openbsd && succeeds("doas", ["-n", "true"]);
-// Passwordless sudo off Termux; working root on Termux, which elevates with `su -c`.
-const sudo = !windows && !termux && succeeds("sudo", ["-n", "true"]);
-const root = termux && succeeds("su", ["-c", "true"]);
-const gsudo = windows && succeeds("gsudo", ["--version"]);
+  // OpenBSD ships doas in base and sudo as a port.
+  if (termux) {
+    if (await succeeds("su", ["-c", "true"])) {
+      return `This phone is rooted: use "su -c '<command>'" for privilege elevation.`;
+    }
+    return undefined;
+  }
+
+  if (os.startsWith("OpenBSD") && (await succeeds("doas", ["-n", "true"]))) {
+    return `"doas" is passwordless: use it directly for privilege elevation.`;
+  }
+
+  if (await succeeds("sudo", ["-n", "true"])) {
+    return `"sudo" is passwordless: use it directly for privilege elevation.`;
+  }
+
+  return undefined;
+}
 
 export function registerAwarenessSystem(pi: ExtensionAPI) {
-  pi.on("session_start", () => {
-    warned = false;
-  });
+  registerAwareness(pi, {
+    key: "system",
+    async prepare(ctx, setting) {
+      const windows = isWindows();
+      const termux = !windows && isTermux();
+      const os = detectOs(windows, termux);
 
-  pi.on("before_agent_start", async (event, ctx) => {
-    if (silenced(pi, SETTING)) return;
-
-    if (!distro) {
-      warnOnce(ctx, "Cannot detect the OS: no /etc/os-release and no usable uname. No guidelines added.");
-      return;
-    }
-
-    const guidelines = event.systemPromptOptions.promptGuidelines;
-
-    guidelines.push(
-      `This ${device} runs ${distro}: use its package manager and filesystem layout rather than another ${other}'s.`,
-    );
-
-    if (windows) {
-      guidelines.push(
-        `Edit the registry with PowerShell commands rather than the Registry Editor, which some systems disable.`,
-      );
-
-      if (await gsudo) {
-        guidelines.push(`Use "gsudo" for privilege elevation.`);
+      if (!os) {
+        warn(ctx, `Cannot detect the OS for ${setting}: no /etc/os-release and no usable uname.`);
+        return undefined;
       }
 
-      return;
-    }
+      // Termux runs on a phone, Windows on a PC, everything else on a machine.
+      const device = termux ? "phone" : windows ? "PC" : "machine";
+      // Linux-likes are distros; Windows, macOS, and the BSDs are platforms.
+      const other = os.fromOsRelease || termux ? "distro" : "platform";
 
-    if (await root) {
-      guidelines.push(`This ${device} is rooted: use "su -c '<command>'" for privilege elevation.`);
-      return;
-    }
+      const guidelines = [
+        `This ${device} runs ${os.name}: use its package manager and filesystem layout rather than another ${other}'s.`,
+      ];
 
-    if (await doas) {
-      guidelines.push(`"doas" is passwordless: use it directly for privilege elevation.`);
-      return;
-    }
+      if (windows) {
+        guidelines.push(
+          `Edit the registry with PowerShell commands rather than the Registry Editor, which some systems disable.`,
+        );
+      }
 
-    if (await sudo) {
-      guidelines.push(`"sudo" is passwordless: use it directly for privilege elevation.`);
-      return;
-    }
+      const elevate = await elevation(os.name, windows, termux);
+      if (elevate) guidelines.push(elevate);
+
+      return guidelines;
+    },
   });
 }
