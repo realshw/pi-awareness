@@ -1,21 +1,19 @@
 {
-  "name": "pi-awareness",
+  "name": "pi-system-awareness",
   "version": "0.1.0",
   "type": "module",
-  "description": "Tells the agent its distribution, privilege elevation, tmux session, and scratchpad directory",
+  "description": "Tells the agent its OS, privilege elevation, tmux session, and scratchpad directory",
   "keywords": [
     "pi-package"
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/realshw/pi-awareness.git"
+    "url": "git+https://github.com/realshw/pi-system-awareness.git"
   },
-  "homepage": "https://github.com/realshw/pi-awareness#readme",
+  "homepage": "https://github.com/realshw/pi-system-awareness#readme",
   "pi": {
     "extensions": [
-      "./scratchpad.ts",
-      "./system.ts",
-      "./tmux.ts"
+      "./index.ts"
     ]
   },
   "peerDependencies": {

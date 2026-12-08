@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { awarenessSetting, silenced, warn } from "./common.ts";
+import { awarenessSetting, silenced, warn } from "./shared.ts";
 
 /** Settings key inside the `awareness` group. */
 const SETTING = "tmux";
@@ -108,7 +108,7 @@ async function ensureSession(pi: ExtensionAPI, ctx: ExtensionContext): Promise<s
   return undefined;
 }
 
-export default function (pi: ExtensionAPI) {
+export function registerAwarenessTmux(pi: ExtensionAPI) {
   let ready: Promise<string | undefined> | undefined;
 
   pi.on("session_start", (_event, ctx) => {

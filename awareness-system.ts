@@ -2,7 +2,7 @@ import { execFile, execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { promisify } from "node:util";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { silenced, warn } from "./common.ts";
+import { silenced, warn } from "./shared.ts";
 
 const exec = promisify(execFile);
 
@@ -106,7 +106,7 @@ const sudo = !windows && !termux && succeeds("sudo", ["-n", "true"]);
 const root = termux && succeeds("su", ["-c", "true"]);
 const gsudo = windows && succeeds("gsudo", ["--version"]);
 
-export default function (pi: ExtensionAPI) {
+export function registerAwarenessSystem(pi: ExtensionAPI) {
   pi.on("session_start", () => {
     warned = false;
   });
