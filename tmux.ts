@@ -15,10 +15,7 @@ const KEY = `awareness.${SETTING}`;
 const SCRIPT = join(getAgentDir(), "scripts", "new-tmux-session.sh");
 
 /** Used when SCRIPT is missing. */
-const DEFAULT_SCRIPT = `#!/bin/sh
-set -eu
-exec tmux new-session -d -s "$PI_TMUX_SESSION"
-`;
+const DEFAULT_SCRIPT = 'exec tmux new-session -d -s "$PI_TMUX_SESSION"\n';
 
 const exec = promisify(execFile);
 
@@ -96,9 +93,8 @@ export default function (pi: ExtensionAPI) {
     if (!session) return;
 
     event.systemPromptOptions.promptGuidelines.push(
-      `Use tmux session "${session}" for background or interactive shell work.`,
-      `Spawn subagents by starting Pi instances in "${session}".`,
-      `Do not kill "${session}": the user and other agents share it.`,
+      `Run background or interactive shell work in tmux session "${session}" for full observability and direct interaction.`,
+      `Spawn sub-agents by starting Pi instances in tmux session "${session}".`,
     );
   });
 }

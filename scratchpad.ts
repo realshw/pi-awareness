@@ -63,8 +63,9 @@ export default function (pi: ExtensionAPI) {
     if (!dir) return;
 
     event.systemPromptOptions.promptGuidelines.push(
-      `Write scratch and temporary files to ${dir}/<task>/, not the project tree.`,
-      `Treat ${dir} as disposable: overwrite or delete without asking.`,
+      `Write scratch and temporary files to ${dir}/<task>/.`,
+      `Write plans to files under ${dir}/<task>/.`,
+      `Keep to-dos in a TODO.md file under ${dir}/<task>/.`,
     );
   });
 }

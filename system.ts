@@ -58,6 +58,8 @@ function isTermux(): boolean {
 // Detected once per process: none of the answers change while Pi runs.
 const termux = isTermux();
 const distro = termux ? "Termux on Android" : detectDistro();
+// Termux runs on a phone; everything else is a machine.
+const device = termux ? "phone" : "machine";
 // Passwordless sudo off Termux; working root on Termux, which elevates with `su -c`.
 const sudo = !termux && succeeds("sudo", ["-n", "true"]);
 const root = termux && succeeds("su", ["-c", "true"]);
@@ -76,15 +78,15 @@ export default function (pi: ExtensionAPI) {
     const guidelines = event.systemPromptOptions.promptGuidelines;
 
     guidelines.push(
-      `This machine runs ${distro}: use its package manager and file layout rather than another distro's.`,
+      `This ${device} runs ${distro}: use its package manager and filesystem layout rather than another distro's.`,
     );
 
     if (await root) {
-      guidelines.push(`This machine is rooted: use "su -c '<command>'" for privilege elevation.`);
+      guidelines.push(`This ${device} is rooted: use "su -c '<command>'" for privilege elevation.`);
     }
 
     if (await sudo) {
-      guidelines.push(`Use passwordless "sudo" for privilege elevation and never ask for a password.`);
+      guidelines.push(`"sudo" is passwordless: use it directly for privilege elevation.`);
     }
   });
 }
