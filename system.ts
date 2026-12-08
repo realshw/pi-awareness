@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { promisify } from "node:util";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { warn } from "./awareness.ts";
+import { warn } from "./common.ts";
 
 const exec = promisify(execFile);
 
@@ -62,7 +62,7 @@ const distro = termux ? "Termux on Android" : detectDistro();
 const sudo = !termux && succeeds("sudo", ["-n", "true"]);
 const root = termux && succeeds("su", ["-c", "true"]);
 
-export function registerSystem(pi: ExtensionAPI) {
+export default function (pi: ExtensionAPI) {
   pi.on("session_start", () => {
     warned = false;
   });
@@ -76,13 +76,11 @@ export function registerSystem(pi: ExtensionAPI) {
     const guidelines = event.systemPromptOptions.promptGuidelines;
 
     guidelines.push(
-      termux
-        ? `This machine runs ${distro}: install packages with "pkg" and use $PREFIX paths.`
-        : `This machine runs ${distro}: use its package manager, services, and file layout rather than another distro's.`,
+      `This machine runs ${distro}: use its package manager and file layout rather than another distro's.`,
     );
 
     if (await root) {
-      guidelines.push(`Use "su -c '<command>'" for privilege elevation.`);
+      guidelines.push(`This machine is rooted: use "su -c '<command>'" for privilege elevation.`);
     }
 
     if (await sudo) {

@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { isAbsolute, win32 } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { awarenessSetting, warn } from "./awareness.ts";
+import { awarenessSetting, warn } from "./common.ts";
 
 /** Settings key inside the `awareness` group. */
 const SETTING = "scratchpad";
@@ -50,7 +50,7 @@ function prepare(pi: ExtensionAPI, ctx: ExtensionContext) {
   dir = candidate;
 }
 
-export function registerScratchpad(pi: ExtensionAPI) {
+export default function (pi: ExtensionAPI) {
   // Prepare early, so problems appear at startup or /reload, not on a prompt.
   pi.on("session_start", (_event, ctx) => {
     dir = undefined;

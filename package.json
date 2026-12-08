@@ -13,7 +13,9 @@
   "homepage": "https://github.com/realshw/pi-awareness#readme",
   "pi": {
     "extensions": [
-      "./index.ts"
+      "./scratchpad.ts",
+      "./system.ts",
+      "./tmux.ts"
     ]
   },
   "peerDependencies": {
