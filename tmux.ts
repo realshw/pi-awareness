@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { awarenessSetting, warn } from "./common.ts";
+import { awarenessSetting, silenced, warn } from "./common.ts";
 
 /** Settings key inside the `awareness` group. */
 const SETTING = "tmux";
@@ -51,6 +51,16 @@ function ensureScript(ctx: ExtensionContext): boolean {
   }
 }
 
+/** True when tmux answers on PATH. */
+async function tmuxAvailable(): Promise<boolean> {
+  try {
+    await exec("tmux", ["-V"], { timeout: 5000 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** True when tmux reports the session. */
 async function sessionExists(session: string): Promise<boolean> {
   try {
@@ -63,8 +73,15 @@ async function sessionExists(session: string): Promise<boolean> {
 
 /** Session name once it exists or was created; warns when neither is possible. */
 async function ensureSession(pi: ExtensionAPI, ctx: ExtensionContext): Promise<string | undefined> {
+  if (silenced(pi, SETTING)) return undefined;
+
   if (isWindows()) {
     warn(ctx, "Skipping tmux: it is not available on Windows.");
+    return undefined;
+  }
+
+  if (!(await tmuxAvailable())) {
+    warn(ctx, "Skipping tmux: no tmux on PATH.");
     return undefined;
   }
 

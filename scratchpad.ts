@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { isAbsolute, win32 } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { awarenessSetting, warn } from "./common.ts";
+import { awarenessSetting, silenced, warn } from "./common.ts";
 
 /** Settings key inside the `awareness` group. */
 const SETTING = "scratchpad";
@@ -21,6 +21,8 @@ function isAbsolutePath(value: string): boolean {
 function prepare(pi: ExtensionAPI, ctx: ExtensionContext) {
   if (prepared) return;
   prepared = true;
+
+  if (silenced(pi, SETTING)) return;
 
   const value = awarenessSetting(pi, SETTING);
 

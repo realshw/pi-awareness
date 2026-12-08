@@ -1,10 +1,13 @@
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { promisify } from "node:util";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { warn } from "./common.ts";
+import { silenced, warn } from "./common.ts";
 
 const exec = promisify(execFile);
+
+/** Settings key: `null` silences the extension. */
+const SETTING = "system";
 
 /** Set once a detection failure has been reported in the current session. */
 let warned = false;
@@ -23,6 +26,15 @@ async function succeeds(file: string, args: string[]): Promise<boolean> {
     return true;
   } catch {
     return false;
+  }
+}
+
+/** First line of a command's stdout, or undefined when it fails or prints nothing. */
+function output(file: string, args: string[]): string | undefined {
+  try {
+    return execFileSync(file, args, { encoding: "utf8" }).trim() || undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -45,6 +57,22 @@ function detectDistro(): string | undefined {
   return undefined;
 }
 
+/** Name and release from uname for systems without /etc/os-release: macOS and the BSDs. */
+function detectUname(): string | undefined {
+  const name = output("uname", ["-s"]);
+  // Linux without os-release is a broken install: keep warning there.
+  if (!name || name === "Linux") return undefined;
+
+  // Darwin's kernel release is not the macOS version, so ask the OS instead.
+  if (name === "Darwin") {
+    const macos = output("sw_vers", ["-productVersion"]);
+    return macos ? `macOS ${macos}` : "macOS";
+  }
+
+  const release = output("uname", ["-r"]);
+  return release ? `${name} ${release}` : name;
+}
+
 /** True on native Windows; WSL reports linux and is handled as Linux. */
 function isWindows(): boolean {
   return process.platform === "win32";
@@ -63,11 +91,13 @@ function isTermux(): boolean {
 // Detected once per process: none of the answers change while Pi runs.
 const windows = isWindows();
 const termux = !windows && isTermux();
-const distro = windows ? "Windows" : termux ? "Termux on Android" : detectDistro();
+// os-release only exists on Linux-likes, so it also tells us whether "distro" fits.
+const osRelease = windows || termux ? undefined : detectDistro();
+const distro = windows ? "Windows" : termux ? "Termux on Android" : (osRelease ?? detectUname());
 // Termux runs on a phone, Windows on a PC, everything else on a machine.
 const device = termux ? "phone" : windows ? "PC" : "machine";
-// "Another distro" only makes sense on Linux; Windows is a platform.
-const other = windows ? "platform" : "distro";
+// Linux-likes are distros; Windows, macOS, and the BSDs are platforms.
+const other = osRelease || termux ? "distro" : "platform";
 // Passwordless sudo off Termux; working root on Termux, which elevates with `su -c`.
 const sudo = !windows && !termux && succeeds("sudo", ["-n", "true"]);
 const root = termux && succeeds("su", ["-c", "true"]);
@@ -79,8 +109,10 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on("before_agent_start", async (event, ctx) => {
+    if (silenced(pi, SETTING)) return;
+
     if (!distro) {
-      warnOnce(ctx, "Cannot detect the distribution: /etc/os-release is unreadable. No guidelines added.");
+      warnOnce(ctx, "Cannot detect the OS: no /etc/os-release and no usable uname. No guidelines added.");
       return;
     }
 
