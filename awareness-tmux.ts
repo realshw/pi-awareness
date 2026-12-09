@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { exec, isWindows, reason, registerAwareness, succeeds, warn } from "./shared.ts";
 
 /** Settings key inside the `awareness` group; null or false turns the part off. */
@@ -10,57 +10,73 @@ const SETTING = "tmux";
 /** Session the guidelines point at, created when missing. */
 const SESSION = "cowork";
 
-/** Script that creates the session; its name arrives as PI_TMUX_SESSION. */
-const SCRIPT = join(getAgentDir(), "scripts", "new-tmux-session.sh");
+/** Setup scripts at the extension root that create the session; the name arrives as PI_TMUX_SESSION. */
+const EXTENSION_DIR = dirname(fileURLToPath(import.meta.url));
+const BASH_SCRIPT = join(EXTENSION_DIR, "new-tmux-session.sh");
+const PS_SCRIPT = join(EXTENSION_DIR, "new-tmux-session.ps1");
 
-/** False with a warning once the session is neither found nor creatable. */
-async function ensureSession(ctx: ExtensionContext): Promise<boolean> {
-  if (isWindows()) {
-    warn(ctx, "Skipping tmux: it is not available on Windows.");
-    return false;
+/** tmux on POSIX, psmux on Windows, whose command language matches tmux's. */
+function multiplexer(): string {
+  return isWindows() ? "psmux" : "tmux";
+}
+
+/** Command that runs this platform's setup script, or creates a bare session without one. */
+async function creation(mux: string): Promise<{ file: string; args: string[]; script?: string }> {
+  if (isWindows() && existsSync(PS_SCRIPT)) {
+    return {
+      file: "pwsh",
+      args: ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", PS_SCRIPT],
+      script: PS_SCRIPT,
+    };
   }
 
-  if (!(await succeeds("tmux", ["-V"]))) {
-    warn(ctx, "Skipping tmux: no tmux on PATH.");
-    return false;
+  // Pi assumes bash, so the POSIX script needs neither a shebang nor an executable bit.
+  if (!isWindows() && existsSync(BASH_SCRIPT)) {
+    return { file: "bash", args: [BASH_SCRIPT], script: BASH_SCRIPT };
   }
 
-  if (await succeeds("tmux", ["has-session", "-t", SESSION])) return true;
+  return { file: mux, args: ["new-session", "-d", "-s", SESSION] };
+}
 
-  const script = existsSync(SCRIPT);
-  if (script && !(await succeeds("bash", ["--version"]))) {
-    warn(ctx, `Cannot run ${SCRIPT}: no bash on PATH.`);
-    return false;
+/** Multiplexer name once the session exists, or undefined with a warning. */
+async function ensureSession(ctx: ExtensionContext): Promise<string | undefined> {
+  const mux = multiplexer();
+
+  if (!(await succeeds(mux, ["-V"]))) {
+    warn(ctx, `Skipping tmux: no ${mux} on PATH.`);
+    return undefined;
   }
 
+  if (await succeeds(mux, ["has-session", "-t", SESSION])) return mux;
+
+  const { file, args, script } = await creation(mux);
   try {
-    // Pi assumes bash, so the script runs under it and needs neither a shebang nor an executable bit.
-    if (script) {
-      await exec("bash", [SCRIPT], { timeout: 5000, env: { ...process.env, PI_TMUX_SESSION: SESSION } });
-    } else {
-      await exec("tmux", ["new-session", "-d", "-s", SESSION], { timeout: 5000 });
-    }
+    await exec(file, args, { timeout: 5000, env: { ...process.env, PI_TMUX_SESSION: SESSION } });
   } catch (error) {
-    warn(ctx, `Cannot find or create tmux session "${SESSION}": ${reason(error)}`);
-    return false;
+    warn(
+      ctx,
+      script ? `Cannot run ${script}: ${reason(error)}` : `Cannot create ${mux} session "${SESSION}": ${reason(error)}`,
+    );
+    return undefined;
   }
 
-  if (await succeeds("tmux", ["has-session", "-t", SESSION])) return true;
+  if (await succeeds(mux, ["has-session", "-t", SESSION])) return mux;
 
-  warn(ctx, `The script did not create tmux session "${SESSION}".`);
-  return false;
+  warn(ctx, `Cannot create ${mux} session "${SESSION}".`);
+  return undefined;
 }
 
 export function registerAwarenessTmux(pi: ExtensionAPI) {
   registerAwareness(pi, {
     key: SETTING,
     // The session only matters to a run that can execute shell commands.
-    tools: ["bash"],
+    tools: ["bash", "powershell"],
     async prepare(ctx) {
-      if (!(await ensureSession(ctx))) return undefined;
+      const mux = await ensureSession(ctx);
+      if (!mux) return undefined;
 
       return [
-        `Run background or interactive shell work in tmux session "${SESSION}" for full observability and direct interaction.`,
+        `Run background or interactive shell work in ${mux} session "${SESSION}" for full observability and direct interaction.`,
       ];
     },
   });
