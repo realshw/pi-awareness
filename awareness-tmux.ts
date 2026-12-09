@@ -69,7 +69,7 @@ export function registerAwarenessTmux(pi: ExtensionAPI) {
       if (!mux) return undefined;
 
       return [
-        `Run background or interactive shell work in ${mux} session "${SESSION}" for full observability and direct interaction.`,
+        `Run background or interactive shell work in ${mux} session "${SESSION}".`,
       ];
     },
   });
