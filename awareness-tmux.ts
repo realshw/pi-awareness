@@ -61,7 +61,6 @@ export function registerAwarenessTmux(pi: ExtensionAPI) {
 
       return [
         `Run background or interactive shell work in tmux session "${SESSION}" for full observability and direct interaction.`,
-        `Spawn sub-agents by starting Pi instances in tmux session "${SESSION}".`,
       ];
     },
   });

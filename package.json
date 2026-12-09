@@ -2,7 +2,7 @@
   "name": "pi-system-awareness",
   "version": "0.1.0",
   "type": "module",
-  "description": "Tells the agent its OS, privilege elevation, tmux session, and scratchpad directory",
+  "description": "Tells the agent its OS, privilege elevation, tmux session, and scratch directory",
   "keywords": [
     "pi-package"
   ],

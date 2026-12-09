@@ -4,14 +4,14 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { awarenessSetting, reason, registerAwareness, warn } from "./shared.ts";
 
 /** Settings key inside the `awareness` group. */
-const SETTING = "scratchpad";
+const SETTING = "scratch";
 
 /** Absolute on this platform, or a Windows path (drive letter or UNC). */
 export function isAbsolutePath(value: string): boolean {
   return isAbsolute(value) || win32.isAbsolute(value);
 }
 
-export function registerAwarenessScratchpad(pi: ExtensionAPI) {
+export function registerAwarenessScratch(pi: ExtensionAPI) {
   registerAwareness(pi, {
     key: SETTING,
     // Only runs that can write files have a use for a scratch directory.
@@ -45,11 +45,7 @@ export function registerAwarenessScratchpad(pi: ExtensionAPI) {
         return undefined;
       }
 
-      return [
-        `Write scratch and temporary files to ${candidate}/<task>/.`,
-        `Write plans to files under ${candidate}/<task>/.`,
-        `Keep to-dos in a TODO.md file under ${candidate}/<task>/.`,
-      ];
+      return [`Write scratch and temporary files under ${candidate}.`];
     },
   });
 }
