@@ -1,16 +1,10 @@
-import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { exec, isWindows, registerAwareness, succeeds, warn } from "./shared.ts";
 
 /** True inside Termux, which has no /etc/os-release and no fixed root setup. */
 function isTermux(): boolean {
-  const env = process.env;
-  return (
-    Boolean(env.TERMUX_VERSION ?? env.TERMUX_APP_PID) ||
-    Boolean(env.PREFIX?.includes("com.termux")) ||
-    existsSync("/data/data/com.termux")
-  );
+  return Boolean(process.env.TERMUX_VERSION);
 }
 
 /** Trimmed stdout of a command, or undefined when it fails or prints nothing. */
@@ -41,18 +35,13 @@ export function parseOsRelease(text: string): string | undefined {
 
 /** Distribution name from /etc/os-release, or undefined when it cannot be read. */
 async function detectDistro(): Promise<string | undefined> {
-  try {
-    return parseOsRelease(await readFile("/etc/os-release", "utf8"));
-  } catch {
-    return undefined;
-  }
+  return parseOsRelease(await readFile("/etc/os-release", "utf8").catch(() => ""));
 }
 
 /** Name and release from uname for systems without /etc/os-release: macOS and the BSDs. */
 async function detectUname(): Promise<string | undefined> {
   const name = await output("uname", ["-s"]);
-  // Linux without os-release is a broken install, not a platform name.
-  if (!name || name === "Linux") return undefined;
+  if (!name) return undefined;
 
   // Darwin's kernel release is not the macOS version, so ask the OS instead.
   if (name === "Darwin") {
@@ -123,7 +112,7 @@ export function registerAwarenessSystem(pi: ExtensionAPI) {
       // Termux runs on a phone, Windows on a PC, everything else on a machine.
       const device = termux ? "phone" : windows ? "PC" : "machine";
       // Linux-likes are distros; Windows, macOS, and the BSDs are platforms.
-      const other = os.fromOsRelease || termux ? "distro" : "platform";
+      const other = os.fromOsRelease || termux || os.name.startsWith("Linux") ? "distro" : "platform";
 
       const guidelines = [
         `This ${device} runs ${os.name}: use its package manager and filesystem layout rather than another ${other}'s.`,

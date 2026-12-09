@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { isAbsolute, win32 } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { awarenessSetting, reason, registerAwareness, warn } from "./shared.ts";
@@ -30,18 +30,16 @@ export function registerAwarenessScratch(pi: ExtensionAPI) {
         return undefined;
       }
 
-      // Windows paths are only creatable when also absolute on this platform.
-      if (isAbsolute(candidate)) {
-        try {
-          mkdirSync(candidate, { recursive: true });
-        } catch (error) {
-          warn(ctx, `Cannot create ${setting} "${candidate}": ${reason(error)}`);
-          return undefined;
-        }
+      // Windows paths are only usable where they are also absolute for this platform.
+      if (!isAbsolute(candidate)) {
+        warn(ctx, `Cannot use ${setting} "${candidate}": no such directory on this platform.`);
+        return undefined;
       }
 
-      if (!existsSync(candidate)) {
-        warn(ctx, `Cannot use ${setting} "${candidate}": no such directory on this platform.`);
+      try {
+        mkdirSync(candidate, { recursive: true });
+      } catch (error) {
+        warn(ctx, `Cannot create ${setting} "${candidate}": ${reason(error)}`);
         return undefined;
       }
 
