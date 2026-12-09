@@ -3,7 +3,6 @@ import { isAbsolute } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { awarenessSetting, reason, registerAwareness, warn } from "./shared.ts";
 
-/** Settings key inside the `awareness` group. */
 const SETTING = "scratch";
 
 export function registerAwarenessScratch(pi: ExtensionAPI) {

@@ -4,13 +4,8 @@ import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { exec, isWindows, reason, registerAwareness, succeeds, warn } from "./shared.ts";
 
-/** Settings key inside the `awareness` group; null or false turns the part off. */
 const SETTING = "tmux";
-
-/** Session the guidelines point at, created when missing. */
 const SESSION = "cowork";
-
-/** Setup scripts at the extension root that create the session; the name arrives as PI_TMUX_SESSION. */
 const EXTENSION_DIR = dirname(fileURLToPath(import.meta.url));
 const BASH_SCRIPT = join(EXTENSION_DIR, "new-tmux-session.sh");
 const PS_SCRIPT = join(EXTENSION_DIR, "new-tmux-session.ps1");
@@ -20,7 +15,6 @@ function multiplexer(): string {
   return isWindows() ? "psmux" : "tmux";
 }
 
-/** Command that runs this platform's setup script, or creates a bare session without one. */
 async function creation(mux: string): Promise<{ file: string; args: string[]; script?: string }> {
   if (isWindows() && existsSync(PS_SCRIPT)) {
     return {
@@ -38,7 +32,6 @@ async function creation(mux: string): Promise<{ file: string; args: string[]; sc
   return { file: mux, args: ["new-session", "-d", "-s", SESSION] };
 }
 
-/** Multiplexer name once the session exists, or undefined with a warning. */
 async function ensureSession(ctx: ExtensionContext): Promise<string | undefined> {
   const mux = multiplexer();
 

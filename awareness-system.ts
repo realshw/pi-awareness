@@ -7,7 +7,6 @@ function isTermux(): boolean {
   return Boolean(process.env.TERMUX_VERSION);
 }
 
-/** Name and version from os-release text, preferring its pretty name. */
 function parseOsRelease(text: string): string | undefined {
   const fields = new Map<string, string>();
   for (const line of text.split("\n")) {
@@ -23,12 +22,10 @@ function parseOsRelease(text: string): string | undefined {
   return name ? (version ? `${name} ${version}` : name) : undefined;
 }
 
-/** Distribution name from /etc/os-release, or undefined when it cannot be read. */
 async function detectDistro(): Promise<string | undefined> {
   return parseOsRelease(await readFile("/etc/os-release", "utf8").catch(() => ""));
 }
 
-/** Guideline naming the elevation command this machine offers, if any. */
 async function elevation(windows: boolean, termux: boolean): Promise<string | undefined> {
   if (windows) {
     return (await succeeds("gsudo", ["--version"])) ? `Use "gsudo" for privilege elevation.` : undefined;

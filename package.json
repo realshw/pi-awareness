@@ -10,7 +10,6 @@
     "type": "git",
     "url": "git+https://github.com/realshw/pi-system-awareness.git"
   },
-  "homepage": "https://github.com/realshw/pi-system-awareness#readme",
   "pi": {
     "extensions": [
       "./index.ts"
