@@ -1,24 +1,14 @@
 import { readFile } from "node:fs/promises";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { exec, isWindows, registerAwareness, succeeds, warn } from "./shared.ts";
+import { isWindows, registerAwareness, succeeds, warn } from "./shared.ts";
 
 /** True inside Termux, which has no /etc/os-release and no fixed root setup. */
 function isTermux(): boolean {
   return Boolean(process.env.TERMUX_VERSION);
 }
 
-/** Trimmed stdout of a command, or undefined when it fails or prints nothing. */
-async function output(file: string, args: string[]): Promise<string | undefined> {
-  try {
-    const { stdout } = await exec(file, args, { timeout: 5000 });
-    return String(stdout).trim() || undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 /** Name and version from os-release text, preferring its pretty name. */
-export function parseOsRelease(text: string): string | undefined {
+function parseOsRelease(text: string): string | undefined {
   const fields = new Map<string, string>();
   for (const line of text.split("\n")) {
     const match = /^([A-Z_]+)=(.*)$/.exec(line.trim());
@@ -38,53 +28,17 @@ async function detectDistro(): Promise<string | undefined> {
   return parseOsRelease(await readFile("/etc/os-release", "utf8").catch(() => ""));
 }
 
-/** Name and release from uname for systems without /etc/os-release: macOS and the BSDs. */
-async function detectUname(): Promise<string | undefined> {
-  const name = await output("uname", ["-s"]);
-  if (!name) return undefined;
-
-  // Darwin's kernel release is not the macOS version, so ask the OS instead.
-  if (name === "Darwin") {
-    const macos = await output("sw_vers", ["-productVersion"]);
-    return macos ? `macOS ${macos}` : "macOS";
-  }
-
-  const release = await output("uname", ["-r"]);
-  return release ? `${name} ${release}` : name;
-}
-
-/** OS name, and whether it came from /etc/os-release rather than uname. */
-async function detectOs(
-  windows: boolean,
-  termux: boolean,
-): Promise<{ name: string; fromOsRelease: boolean } | undefined> {
-  if (windows) return { name: "Windows", fromOsRelease: false };
-  if (termux) return { name: "Termux on Android", fromOsRelease: false };
-
-  const osRelease = await detectDistro();
-  if (osRelease) return { name: osRelease, fromOsRelease: true };
-
-  const uname = await detectUname();
-  return uname ? { name: uname, fromOsRelease: false } : undefined;
-}
-
 /** Guideline naming the elevation command this machine offers, if any. */
-async function elevation(os: string, windows: boolean, termux: boolean): Promise<string | undefined> {
+async function elevation(windows: boolean, termux: boolean): Promise<string | undefined> {
   if (windows) {
     return (await succeeds("gsudo", ["--version"])) ? `Use "gsudo" for privilege elevation.` : undefined;
   }
 
-  // OpenBSD ships doas in base and sudo as a port.
   if (termux) {
     if (await succeeds("su", ["-c", "true"])) {
       return `This phone is rooted: use "su -c '<command>'" for privilege elevation.`;
     }
     return undefined;
-  }
-
-  // detectUname prefixes the release, so an OpenBSD name starts with the platform.
-  if (os.startsWith("OpenBSD") && (await succeeds("doas", ["-n", "true"]))) {
-    return `"doas" is passwordless: use it directly for privilege elevation.`;
   }
 
   if (await succeeds("sudo", ["-n", "true"])) {
@@ -102,20 +56,21 @@ export function registerAwarenessSystem(pi: ExtensionAPI) {
     async prepare(ctx, setting) {
       const windows = isWindows();
       const termux = !windows && isTermux();
-      const os = await detectOs(windows, termux);
+      // Windows and Android have no /etc/os-release; every other host this extension supports is a Linux one.
+      const os = windows ? "Windows" : termux ? "Termux on Android" : await detectDistro();
 
       if (!os) {
-        warn(ctx, `Cannot detect the OS for ${setting}: no /etc/os-release and no usable uname.`);
+        warn(ctx, `Cannot detect the OS for ${setting}: no readable /etc/os-release.`);
         return undefined;
       }
 
       // Termux runs on a phone, Windows on a PC, everything else on a machine.
       const device = termux ? "phone" : windows ? "PC" : "machine";
-      // Linux-likes are distros; Windows, macOS, and the BSDs are platforms.
-      const other = os.fromOsRelease || termux || os.name.startsWith("Linux") ? "distro" : "platform";
+      // Windows is a platform; the others are distros.
+      const other = windows ? "platform" : "distro";
 
       const guidelines = [
-        `This ${device} runs ${os.name}: use its package manager and filesystem layout rather than another ${other}'s.`,
+        `This ${device} runs ${os}: use its package manager and filesystem layout rather than another ${other}'s.`,
       ];
 
       if (windows) {
@@ -124,7 +79,7 @@ export function registerAwarenessSystem(pi: ExtensionAPI) {
         );
       }
 
-      const elevate = await elevation(os.name, windows, termux);
+      const elevate = await elevation(windows, termux);
       if (elevate) guidelines.push(elevate);
 
       return guidelines;

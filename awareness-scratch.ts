@@ -1,15 +1,10 @@
 import { mkdirSync } from "node:fs";
-import { isAbsolute, win32 } from "node:path";
+import { isAbsolute } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { awarenessSetting, reason, registerAwareness, warn } from "./shared.ts";
 
 /** Settings key inside the `awareness` group. */
 const SETTING = "scratch";
-
-/** Absolute on this platform, or a Windows path (drive letter or UNC). */
-export function isAbsolutePath(value: string): boolean {
-  return isAbsolute(value) || win32.isAbsolute(value);
-}
 
 export function registerAwarenessScratch(pi: ExtensionAPI) {
   registerAwareness(pi, {
@@ -25,14 +20,10 @@ export function registerAwarenessScratch(pi: ExtensionAPI) {
       }
 
       const candidate = value.trim();
-      if (!isAbsolutePath(candidate)) {
-        warn(ctx, `Ignoring ${setting}: "${candidate}" is not an absolute path.`);
-        return undefined;
-      }
-
-      // Windows paths are only usable where they are also absolute for this platform.
+      // Also rejects a Windows path on this platform: creating one here would leave a directory
+      // named like the path in whatever working directory the agent happens to run.
       if (!isAbsolute(candidate)) {
-        warn(ctx, `Cannot use ${setting} "${candidate}": no such directory on this platform.`);
+        warn(ctx, `Cannot use ${setting} "${candidate}": not an absolute path on this platform.`);
         return undefined;
       }
 
