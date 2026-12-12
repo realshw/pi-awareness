@@ -28,17 +28,17 @@ async function detectDistro(): Promise<string> {
 
 async function elevation(windows: boolean, termux: boolean): Promise<string | undefined> {
   if (windows) {
-    return (await succeeds("gsudo", ["--version"])) ? `Use "gsudo" for privilege elevation.` : undefined;
+    return (await succeeds("gsudo", ["--version"])) ? `Call "gsudo" whenever a command needs elevated privileges.` : undefined;
   }
 
   if (termux) {
     return (await succeeds("su", ["-c", "true"]))
-      ? `This phone is rooted: use "su -c '<command>'" for privilege elevation.`
+      ? `This phone is rooted: wrap privileged commands as "su -c '<command>'".`
       : undefined;
   }
 
   return (await succeeds("sudo", ["-n", "true"]))
-    ? `"sudo" is passwordless: use it directly for privilege elevation.`
+    ? `"sudo" here needs no password, so call it directly when privileges are required.`
     : undefined;
 }
 
@@ -57,12 +57,12 @@ export function registerAwarenessSystem(pi: ExtensionAPI) {
       const other = windows ? "platform" : "distro";
 
       const guidelines = [
-        `This ${device} runs ${os}: use its package manager and filesystem layout rather than another ${other}'s.`,
+        `This ${device} runs ${os}; work with that ${other}'s package manager and filesystem layout, not another's.`,
       ];
 
       if (windows) {
         guidelines.push(
-          `Edit the registry with PowerShell commands rather than the Registry Editor, which some systems disable.`,
+          `Some systems disable the Registry Editor, so change the registry through PowerShell commands instead.`,
         );
       }
 

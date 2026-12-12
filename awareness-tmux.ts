@@ -68,9 +68,9 @@ export function registerAwarenessTmux(pi: ExtensionAPI) {
       if (!mux) return undefined;
 
       return [
-        `Run background or interactive shell work in ${mux} session "${SESSION}".`,
-        `Create a separate task window in ${mux} session "${SESSION}" for each piece of shell work.`,
-        `Do not reuse an existing task window in ${mux} session "${SESSION}".`,
+        `Run background or interactive shell work inside ${mux} session "${SESSION}".`,
+        `Open a fresh task window in ${mux} session "${SESSION}" for each separate piece of shell work.`,
+        `Never reuse a task window that already exists in ${mux} session "${SESSION}".`,
       ];
     },
   });
