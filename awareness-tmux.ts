@@ -67,7 +67,10 @@ export function registerAwarenessTmux(pi: ExtensionAPI) {
       const mux = await ensureSession(ctx);
       if (!mux) return undefined;
 
-      return [`Run background or interactive shell work in ${mux} session "${SESSION}".`];
+      return [
+        `Run background or interactive shell work in ${mux} session "${SESSION}".`,
+        `Create a separate task window in ${mux} session "${SESSION}" for each piece of shell work.`,
+      ];
     },
   });
 }
