@@ -2,7 +2,6 @@ import { readFile } from "node:fs/promises";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { isWindows, registerAwareness, succeeds, warn } from "./shared.ts";
 
-/** True inside Termux, which has no /etc/os-release and no fixed root setup. */
 function isTermux(): boolean {
   return Boolean(process.env.TERMUX_VERSION);
 }
@@ -53,7 +52,7 @@ export function registerAwarenessSystem(pi: ExtensionAPI) {
     async prepare(ctx, setting) {
       const windows = isWindows();
       const termux = !windows && isTermux();
-      // Windows and Android have no /etc/os-release; every other host this extension supports is a Linux one.
+      // Windows and Android have no /etc/os-release.
       const os = windows ? "Windows" : termux ? "Termux on Android" : await detectDistro();
 
       if (!os) {
@@ -61,9 +60,7 @@ export function registerAwarenessSystem(pi: ExtensionAPI) {
         return undefined;
       }
 
-      // Termux runs on a phone, Windows on a PC, everything else on a machine.
       const device = termux ? "phone" : windows ? "PC" : "machine";
-      // Windows is a platform; the others are distros.
       const other = windows ? "platform" : "distro";
 
       const guidelines = [

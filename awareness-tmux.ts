@@ -10,7 +10,6 @@ const EXTENSION_DIR = dirname(fileURLToPath(import.meta.url));
 const BASH_SCRIPT = join(EXTENSION_DIR, "new-tmux-session.sh");
 const PS_SCRIPT = join(EXTENSION_DIR, "new-tmux-session.ps1");
 
-/** tmux on POSIX, psmux on Windows, whose command language matches tmux's. */
 function multiplexer(): string {
   return isWindows() ? "psmux" : "tmux";
 }
