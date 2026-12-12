@@ -14,7 +14,7 @@ function multiplexer(): string {
   return isWindows() ? "psmux" : "tmux";
 }
 
-async function creation(mux: string): Promise<{ file: string; args: string[]; script?: string }> {
+function creation(mux: string): { file: string; args: string[]; script?: string } {
   if (isWindows() && existsSync(PS_SCRIPT)) {
     return {
       file: "pwsh",
@@ -41,7 +41,7 @@ async function ensureSession(ctx: ExtensionContext): Promise<string | undefined>
 
   if (await succeeds(mux, ["has-session", "-t", SESSION])) return mux;
 
-  const { file, args, script } = await creation(mux);
+  const { file, args, script } = creation(mux);
   try {
     await exec(file, args, { timeout: 5000, env: { ...process.env, PI_TMUX_SESSION: SESSION } });
   } catch (error) {

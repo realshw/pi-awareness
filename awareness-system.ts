@@ -1,12 +1,12 @@
 import { readFile } from "node:fs/promises";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { isWindows, registerAwareness, succeeds, warn } from "./shared.ts";
+import { isWindows, registerAwareness, succeeds } from "./shared.ts";
 
 function isTermux(): boolean {
   return Boolean(process.env.TERMUX_VERSION);
 }
 
-function parseOsRelease(text: string): string | undefined {
+function parseOsRelease(text: string): string {
   const fields = new Map<string, string>();
   for (const line of text.split("\n")) {
     const match = /^([A-Z_]+)=(.*)$/.exec(line.trim());
@@ -17,12 +17,13 @@ function parseOsRelease(text: string): string | undefined {
   if (pretty) return pretty;
 
   const name = fields.get("NAME");
+  if (!name) throw new Error("/etc/os-release has no NAME.");
   const version = fields.get("VERSION_ID");
-  return name ? (version ? `${name} ${version}` : name) : undefined;
+  return version ? `${name} ${version}` : name;
 }
 
-async function detectDistro(): Promise<string | undefined> {
-  return parseOsRelease(await readFile("/etc/os-release", "utf8").catch(() => ""));
+async function detectDistro(): Promise<string> {
+  return parseOsRelease(await readFile("/etc/os-release", "utf8"));
 }
 
 async function elevation(windows: boolean, termux: boolean): Promise<string | undefined> {
@@ -31,17 +32,14 @@ async function elevation(windows: boolean, termux: boolean): Promise<string | un
   }
 
   if (termux) {
-    if (await succeeds("su", ["-c", "true"])) {
-      return `This phone is rooted: use "su -c '<command>'" for privilege elevation.`;
-    }
-    return undefined;
+    return (await succeeds("su", ["-c", "true"]))
+      ? `This phone is rooted: use "su -c '<command>'" for privilege elevation.`
+      : undefined;
   }
 
-  if (await succeeds("sudo", ["-n", "true"])) {
-    return `"sudo" is passwordless: use it directly for privilege elevation.`;
-  }
-
-  return undefined;
+  return (await succeeds("sudo", ["-n", "true"]))
+    ? `"sudo" is passwordless: use it directly for privilege elevation.`
+    : undefined;
 }
 
 export function registerAwarenessSystem(pi: ExtensionAPI) {
@@ -49,16 +47,11 @@ export function registerAwarenessSystem(pi: ExtensionAPI) {
     key: "system",
     // Package managers and elevation only matter to a run that can execute commands.
     tools: ["bash", "powershell"],
-    async prepare(ctx, setting) {
+    async prepare() {
       const windows = isWindows();
-      const termux = !windows && isTermux();
       // Windows and Android have no /etc/os-release.
+      const termux = isTermux();
       const os = windows ? "Windows" : termux ? "Termux on Android" : await detectDistro();
-
-      if (!os) {
-        warn(ctx, `Cannot detect the OS for ${setting}: no readable /etc/os-release.`);
-        return undefined;
-      }
 
       const device = termux ? "phone" : windows ? "PC" : "machine";
       const other = windows ? "platform" : "distro";
