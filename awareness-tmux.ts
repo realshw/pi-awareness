@@ -70,6 +70,7 @@ export function registerAwarenessTmux(pi: ExtensionAPI) {
       return [
         `Run background or interactive shell work in ${mux} session "${SESSION}".`,
         `Create a separate task window in ${mux} session "${SESSION}" for each piece of shell work.`,
+        `Do not reuse an existing task window in ${mux} session "${SESSION}".`,
       ];
     },
   });

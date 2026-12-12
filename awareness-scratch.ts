@@ -36,6 +36,7 @@ export function registerAwarenessScratch(pi: ExtensionAPI) {
       return [
         `Write scratch files and temporary work files under ${candidate}.`,
         `Create a separate task subdirectory under ${candidate} for each piece of work.`,
+        `Do not reuse an existing task subdirectory under ${candidate}.`,
       ];
     },
   });
